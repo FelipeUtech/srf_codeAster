@@ -1,0 +1,128 @@
+#
+# Corrida UNICA para extraer campos en F=1.0 y F=FS=1.46.
+# Genera dos archivos MED:
+#   - srf_ref_F100.med   (estado elastoplastico bajo gravedad)
+#   - srf_FS_F146.med    (estado al borde de la falla)
+# Postproceso resta los dos campos -> incremento u por plasticidad SRF.
+#
+
+DEBUT(LANG='EN', PAR_LOT='NON')
+
+import math
+
+E    = 50.0e6
+NU   = 0.30
+RHO  = 2038.7
+GACC = 9.81
+C0   = 3.0e3
+PHI0 = 19.6
+
+# Malla
+PRE_IDEAS(UNITE_IDEAS=19, UNITE_MAILLAGE=20)
+mesh = LIRE_MAILLAGE(FORMAT='ASTER', UNITE=20)
+mesh = MODI_MAILLAGE(reuse=mesh, MAILLAGE=mesh,
+                     ORIE_PEAU_2D=_F(GROUP_MA=('BASE','IZQ','DER',
+                                               'PIE_HZ','TALUD','CORONA')))
+mesh = DEFI_GROUP(reuse=mesh, MAILLAGE=mesh,
+                  CREA_GROUP_NO=(_F(GROUP_MA='TALUD',  NOM='N_TALUD'),
+                                 _F(GROUP_MA='CORONA', NOM='N_CORONA')))
+
+model = AFFE_MODELE(MAILLAGE=mesh,
+                    AFFE=_F(GROUP_MA='SUELO', PHENOMENE='MECANIQUE',
+                            MODELISATION='D_PLAN'))
+
+clim = AFFE_CHAR_MECA(MODELE=model,
+                      DDL_IMPO=(_F(GROUP_MA='BASE', DX=0.0, DY=0.0),
+                                _F(GROUP_MA='IZQ',  DX=0.0),
+                                _F(GROUP_MA='DER',  DX=0.0)))
+
+gravity = AFFE_CHAR_MECA(MODELE=model,
+                         PESANTEUR=_F(GRAVITE=GACC,
+                                      DIRECTION=(0.0, -1.0, 0.0)))
+
+ramp = DEFI_FONCTION(NOM_PARA='INST',
+                     VALE=(0.0, 0.0, 1.0, 1.0),
+                     PROL_DROITE='CONSTANT')
+
+listR = DEFI_LIST_REEL(DEBUT=0.0,
+                       INTERVALLE=_F(JUSQU_A=1.0, NOMBRE=30))
+listI = DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST=listR),
+                       ECHEC=_F(EVENEMENT='ERREUR',
+                                ACTION='DECOUPE',
+                                SUBD_METHODE='MANUEL',
+                                SUBD_PAS=4,
+                                SUBD_NIVEAU=5))
+
+# ============================================================
+# F = 1.0 - estado bajo gravedad (material original)
+# ============================================================
+F1   = 0.50
+cF1  = C0 / F1
+phiF1 = math.degrees(math.atan(math.tan(math.radians(PHI0)) / F1))
+
+mat1 = DEFI_MATERIAU(ELAS=_F(E=E, NU=NU, RHO=RHO, ALPHA=0.0),
+                     MOHR_COULOMB=_F(PHI=phiF1, ANGDIL=phiF1, COHESION=cF1))
+chm1 = AFFE_MATERIAU(MAILLAGE=mesh, AFFE=_F(GROUP_MA='SUELO', MATER=mat1))
+
+resu1 = STAT_NON_LINE(MODELE=model, CHAM_MATER=chm1,
+                      EXCIT=(_F(CHARGE=clim),
+                             _F(CHARGE=gravity, FONC_MULT=ramp)),
+                      COMPORTEMENT=_F(RELATION='MOHR_COULOMB',
+                                      GROUP_MA='SUELO',
+                                      DEFORMATION='PETIT',
+                                      RESI_INTE_RELA=1.0e-6,
+                                      ITER_INTE_MAXI=100),
+                      INCREMENT=_F(LIST_INST=listI),
+                      NEWTON=_F(MATRICE='TANGENTE', REAC_ITER=1),
+                      CONVERGENCE=_F(RESI_GLOB_RELA=1.0e-4,
+                                     ITER_GLOB_MAXI=60),
+                      SOLVEUR=_F(METHODE='MUMPS', NPREC=10, PCENT_PIVOT=50))
+
+resu1 = CALC_CHAMP(reuse=resu1, RESULTAT=resu1,
+                   CONTRAINTE='SIGM_NOEU',
+                   DEFORMATION='EPSI_NOEU',
+                   VARI_INTERNE='VARI_NOEU')
+
+IMPR_RESU(FORMAT='MED', UNITE=81,
+          RESU=_F(RESULTAT=resu1,
+                  NOM_CHAM=('DEPL','SIGM_NOEU','EPSI_NOEU','VARI_NOEU'),
+                  INST=1.0))
+print("[F=0.500] Guardado en UNITE=81 (referencia gravedad)")
+
+# ============================================================
+# F = 1.09 - estado al FS (ultimo F convergido del SRF)
+# ============================================================
+F2   = 1.09
+cF2  = C0 / F2
+phiF2 = math.degrees(math.atan(math.tan(math.radians(PHI0)) / F2))
+
+mat2 = DEFI_MATERIAU(ELAS=_F(E=E, NU=NU, RHO=RHO, ALPHA=0.0),
+                     MOHR_COULOMB=_F(PHI=phiF2, ANGDIL=phiF2, COHESION=cF2))
+chm2 = AFFE_MATERIAU(MAILLAGE=mesh, AFFE=_F(GROUP_MA='SUELO', MATER=mat2))
+
+resu2 = STAT_NON_LINE(MODELE=model, CHAM_MATER=chm2,
+                      EXCIT=(_F(CHARGE=clim),
+                             _F(CHARGE=gravity, FONC_MULT=ramp)),
+                      COMPORTEMENT=_F(RELATION='MOHR_COULOMB',
+                                      GROUP_MA='SUELO',
+                                      DEFORMATION='PETIT',
+                                      RESI_INTE_RELA=1.0e-6,
+                                      ITER_INTE_MAXI=100),
+                      INCREMENT=_F(LIST_INST=listI),
+                      NEWTON=_F(MATRICE='TANGENTE', REAC_ITER=1),
+                      CONVERGENCE=_F(RESI_GLOB_RELA=1.0e-4,
+                                     ITER_GLOB_MAXI=60),
+                      SOLVEUR=_F(METHODE='MUMPS', NPREC=10, PCENT_PIVOT=50))
+
+resu2 = CALC_CHAMP(reuse=resu2, RESULTAT=resu2,
+                   CONTRAINTE='SIGM_NOEU',
+                   DEFORMATION='EPSI_NOEU',
+                   VARI_INTERNE='VARI_NOEU')
+
+IMPR_RESU(FORMAT='MED', UNITE=82,
+          RESU=_F(RESULTAT=resu2,
+                  NOM_CHAM=('DEPL','SIGM_NOEU','EPSI_NOEU','VARI_NOEU'),
+                  INST=1.0))
+print("[F=1.090] Guardado en UNITE=82 (FS asintotico)")
+
+FIN()
