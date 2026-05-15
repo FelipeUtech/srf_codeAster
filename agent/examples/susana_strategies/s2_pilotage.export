@@ -1,0 +1,17 @@
+P actions make_etude
+P consbtc oui
+P memory_limit 4096
+P mode interactif
+P mpi_nbcpu 1
+P mpi_nbnoeud 1
+P ncpus 2
+P rep_trav /tmp/user-02852cc245a8-interactif.24
+P soumbtc oui
+P time_limit 3600
+P version stable
+A memjeveux 512.0
+A tpmax 3600
+F comm /work/s2_pilotage.comm D  1
+F unv /work/susana.unv D  19
+F mess /work/s2_pilotage.mess R  6
+F resu /work/s2_pilotage.rmed R  81

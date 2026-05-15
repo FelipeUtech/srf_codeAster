@@ -122,54 +122,52 @@ def build_mesh(estratos_dict, terreno_line, out_dir, *,
         physical_name = f"SUELO_{nombre}"
         gmsh.model.addPhysicalGroup(2, [surf], name=physical_name)
 
-    # Bordes globales: identificarlos por geometria
-    # BASE = lineas cuyo y <= ymin + tol
-    # IZQ  = lineas cuyo x <= xmin + tol
-    # DER  = lineas cuyo x >= xmax - tol
-    # TERRENO = lineas cuyo y >= y_localmax_polilinea
-    tol = 0.5  # m
+    # Bordes globales: clasificar TODAS las lineas de TODOS los estratos
+    # Las lineas internas (interfaces compartidas) las omitimos.
+    # BASE = lineas cuyos 2 puntos estan en y = ymin
+    # IZQ  = lineas cuyos 2 puntos estan en x = xmin
+    # DER  = lineas cuyos 2 puntos estan en x = xmax
+    # TERRENO = TODO el resto del borde externo (incluye cara inclinada del talud)
+    tol = 0.5
     base_lines = []
     izq_lines = []
     der_lines = []
     terreno_lines = []
-    laterales_top = []
 
+    # Detectar lineas internas (compartidas entre 2 estratos)
+    line_count = {}
     for nombre, lines in boundary_lines.items():
         for ln in lines:
-            # obtener los 2 puntos
+            line_count[ln] = line_count.get(ln, 0) + 1
+    internal_lines = {ln for ln, c in line_count.items() if c > 1}
+
+    # Diccionario: linea -> (x1,y1,x2,y2)
+    line_coords = {}
+    for ln_set in boundary_lines.values():
+        for ln in ln_set:
+            if ln in line_coords:
+                continue
             ents = gmsh.model.getBoundary([(1, ln)], oriented=False)
             xs_ln = []; ys_ln = []
             for d, t in ents:
                 x, y, z = gmsh.model.getValue(0, t, [])
                 xs_ln.append(x); ys_ln.append(y)
-            if len(xs_ln) != 2:
-                continue
-            xmid = (xs_ln[0] + xs_ln[1]) / 2
-            ymid = (ys_ln[0] + ys_ln[1]) / 2
-            if ymid <= ymin + tol and abs(ys_ln[0] - ys_ln[1]) < tol:
-                base_lines.append(ln)
-            elif xmid <= xmin + tol and abs(xs_ln[0] - xs_ln[1]) < tol:
-                izq_lines.append(ln)
-            elif xmid >= xmax - tol and abs(xs_ln[0] - xs_ln[1]) < tol:
-                der_lines.append(ln)
-            else:
-                # candidato a terreno si pertenece al estrato mas alto
-                pass
+            if len(xs_ln) == 2:
+                line_coords[ln] = (xs_ln[0], ys_ln[0], xs_ln[1], ys_ln[1])
 
-    # Terreno = bordes del estrato cuyo centroide es el mas alto
-    estrato_top = max(simple.keys(),
-                      key=lambda n: estratos_dict[n].centroid.y)
-    for ln in boundary_lines[estrato_top]:
-        ents = gmsh.model.getBoundary([(1, ln)], oriented=False)
-        xs_ln = []; ys_ln = []
-        for d, t in ents:
-            x, y, z = gmsh.model.getValue(0, t, [])
-            xs_ln.append(x); ys_ln.append(y)
-        if len(xs_ln) != 2:
-            continue
-        # Excluir si es base, izq o der (ya catalogados)
-        if ln in base_lines or ln in izq_lines or ln in der_lines:
-            continue
+    for ln, (x1, y1, x2, y2) in line_coords.items():
+        if ln in internal_lines:
+            continue   # linea de interfaz entre estratos, no es borde
+        # BASE: ambos puntos en ymin
+        if abs(y1 - ymin) < tol and abs(y2 - ymin) < tol:
+            base_lines.append(ln); continue
+        # IZQ: ambos en xmin
+        if abs(x1 - xmin) < tol and abs(x2 - xmin) < tol:
+            izq_lines.append(ln); continue
+        # DER: ambos en xmax
+        if abs(x1 - xmax) < tol and abs(x2 - xmax) < tol:
+            der_lines.append(ln); continue
+        # Todo lo demas es TERRENO (superficie superior + talud inclinado)
         terreno_lines.append(ln)
 
     if base_lines:
@@ -187,6 +185,17 @@ def build_mesh(estratos_dict, terreno_line, out_dir, *,
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", lc_near)
     gmsh.option.setNumber("Mesh.CharacteristicLengthMax", lc_far)
     gmsh.model.mesh.generate(2)
+
+    # ---- FUSIONAR nodos duplicados en las interfaces entre estratos ----
+    # Esto es CRITICO: sin esto, los estratos se "tocan" pero no estan
+    # conectados (nodos coincidentes en geometria pero indices distintos),
+    # provocando singularidades de tension en las interfaces.
+    n_before = len(gmsh.model.mesh.getNodes()[0])
+    gmsh.model.mesh.removeDuplicateNodes()
+    n_after = len(gmsh.model.mesh.getNodes()[0])
+    if verbose:
+        print(f"  removeDuplicateNodes: {n_before} -> {n_after} "
+              f"({n_before - n_after} nodos fusionados)")
 
     # Exportar
     med = os.path.join(out_dir, f"{name}.med")

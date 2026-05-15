@@ -1,0 +1,121 @@
+#
+# ESTRATEGIA 4 - DYNA_NON_LINE (dinamica con relajacion / damping artificial)
+# Resuelve dinamicamente con masa real y amortiguamiento.
+# La inercia regulariza el problema => deformaciones grandes acotadas por aceleracion.
+# Permite ver el bloque DESLIZANDO realmente hasta detenerse o colapso catastrofico.
+#
+DEBUT(LANG='EN', PAR_LOT='NON')
+import math
+
+GACC = 9.81
+PHI_MAX = 59.5
+PROP_VI = dict(c=20000.0, phi=22.0, psi=0.0, E=20.0e6,   nu=0.30, rho=1834.86)
+PROP_V  = dict(c=30000.0, phi=32.0, psi=0.0, E=50.0e6,   nu=0.30, rho=1936.80)
+PROP_IV = dict(c=80000.0, phi=36.0, psi=5.0, E=400.0e6,  nu=0.28, rho=2140.67)
+PROP_I  = dict(c=0.0,     phi=0.0,  psi=0.0, E=5000.0e6, nu=0.25, rho=2650.36)
+
+def red(F, p):
+    cF = p['c'] / F
+    phi = math.degrees(math.atan(math.tan(math.radians(p['phi'])) / F))
+    psi = math.degrees(math.atan(math.tan(math.radians(p['psi'])) / F))
+    return cF, min(phi, PHI_MAX), min(psi, PHI_MAX)
+
+PRE_IDEAS(UNITE_IDEAS=19, UNITE_MAILLAGE=20)
+mesh = LIRE_MAILLAGE(FORMAT='ASTER', UNITE=20)
+mesh = DEFI_GROUP(reuse=mesh, MAILLAGE=mesh,
+                  CREA_GROUP_NO=_F(GROUP_MA='TERRENO', NOM='N_TERR'))
+
+model = AFFE_MODELE(MAILLAGE=mesh,
+                    AFFE=_F(GROUP_MA=('SUELO_VI','SUELO_V','SUELO_IV','SUELO_I'),
+                            PHENOMENE='MECANIQUE', MODELISATION='D_PLAN'))
+
+clim = AFFE_CHAR_MECA(MODELE=model,
+                      DDL_IMPO=(_F(GROUP_MA='BASE', DX=0.0, DY=0.0),
+                                _F(GROUP_MA='IZQ',  DX=0.0),
+                                _F(GROUP_MA='DER',  DX=0.0)))
+
+# Gravedad aplicada como rampa rapida (~0.5s) y luego mantenida
+gravity = AFFE_CHAR_MECA(MODELE=model,
+                         PESANTEUR=_F(GRAVITE=GACC, DIRECTION=(0.0, -1.0, 0.0)))
+
+# Material reducido a F=1.46 (FS encontrado). El esquema dinamico con damping
+# permitira que el bloque deslice mas alla de lo que el estatico capta.
+F_TEST = 1.46
+cVI, pVI, sVI = red(F_TEST, PROP_VI)
+cV,  pV,  sV  = red(F_TEST, PROP_V)
+cIV, pIV, sIV = red(F_TEST, PROP_IV)
+
+# Damping de Rayleigh ALTO para forzar relajacion (cuasi-estatico dinamico)
+ALPHA_RAYL = 200.0   # damping fuerte de masa
+BETA_RAYL  = 0.02
+
+M_VI = DEFI_MATERIAU(ELAS=_F(E=PROP_VI['E'], NU=PROP_VI['nu'], RHO=PROP_VI['rho'],
+                              ALPHA=0.0, AMOR_ALPHA=ALPHA_RAYL, AMOR_BETA=BETA_RAYL),
+                     MOHR_COULOMB=_F(PHI=pVI, ANGDIL=sVI, COHESION=cVI))
+M_V  = DEFI_MATERIAU(ELAS=_F(E=PROP_V['E'], NU=PROP_V['nu'], RHO=PROP_V['rho'],
+                              ALPHA=0.0, AMOR_ALPHA=ALPHA_RAYL, AMOR_BETA=BETA_RAYL),
+                     MOHR_COULOMB=_F(PHI=pV, ANGDIL=sV, COHESION=cV))
+M_IV = DEFI_MATERIAU(ELAS=_F(E=PROP_IV['E'], NU=PROP_IV['nu'], RHO=PROP_IV['rho'],
+                              ALPHA=0.0, AMOR_ALPHA=ALPHA_RAYL, AMOR_BETA=BETA_RAYL),
+                     MOHR_COULOMB=_F(PHI=pIV, ANGDIL=sIV, COHESION=cIV))
+M_I  = DEFI_MATERIAU(ELAS=_F(E=PROP_I['E'], NU=PROP_I['nu'], RHO=PROP_I['rho'],
+                              ALPHA=0.0, AMOR_ALPHA=ALPHA_RAYL, AMOR_BETA=BETA_RAYL))
+
+chmat = AFFE_MATERIAU(MAILLAGE=mesh,
+                      AFFE=(_F(GROUP_MA='SUELO_VI', MATER=M_VI),
+                            _F(GROUP_MA='SUELO_V',  MATER=M_V),
+                            _F(GROUP_MA='SUELO_IV', MATER=M_IV),
+                            _F(GROUP_MA='SUELO_I',  MATER=M_I)))
+
+# rampa: gravedad sube de 0 a 1 en t=0.5s y se mantiene hasta t=5s
+ramp = DEFI_FONCTION(NOM_PARA='INST',
+                     VALE=(0.0, 0.0, 0.5, 1.0, 5.0, 1.0),
+                     PROL_DROITE='CONSTANT')
+
+# Lista de tiempos: pasos pequenos al principio (rampa), mas grandes despues
+listR = DEFI_LIST_REEL(DEBUT=0.0,
+                       INTERVALLE=(_F(JUSQU_A=0.5, NOMBRE=20),
+                                   _F(JUSQU_A=5.0, NOMBRE=50)))
+listI = DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST=listR),
+                       ECHEC=_F(EVENEMENT='ERREUR', ACTION='DECOUPE',
+                                SUBD_METHODE='MANUEL',
+                                SUBD_PAS=4, SUBD_NIVEAU=5))
+
+# Lista de archivado separada (Aster no permite DEFI_LIST_REEL inline en ARCHIVAGE)
+larch = DEFI_LIST_REEL(VALE=(0.1, 0.3, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0))
+
+try:
+    resu = DYNA_NON_LINE(MODELE=model, CHAM_MATER=chmat,
+                         EXCIT=(_F(CHARGE=clim),
+                                _F(CHARGE=gravity, FONC_MULT=ramp)),
+                         COMPORTEMENT=(_F(RELATION='MOHR_COULOMB', GROUP_MA='SUELO_VI',
+                                          DEFORMATION='PETIT',
+                                          RESI_INTE_RELA=1.0e-6, ITER_INTE_MAXI=100),
+                                       _F(RELATION='MOHR_COULOMB', GROUP_MA='SUELO_V',
+                                          DEFORMATION='PETIT',
+                                          RESI_INTE_RELA=1.0e-6, ITER_INTE_MAXI=100),
+                                       _F(RELATION='MOHR_COULOMB', GROUP_MA='SUELO_IV',
+                                          DEFORMATION='PETIT',
+                                          RESI_INTE_RELA=1.0e-6, ITER_INTE_MAXI=100),
+                                       _F(RELATION='ELAS', GROUP_MA='SUELO_I',
+                                          DEFORMATION='PETIT')),
+                         INCREMENT=_F(LIST_INST=listI),
+                         SCHEMA_TEMPS=_F(SCHEMA='HHT', ALPHA=-0.1,
+                                         FORMULATION='DEPLACEMENT'),
+                         AMOR_RAYL_RIGI='TANGENTE',
+                         NEWTON=_F(MATRICE='TANGENTE', REAC_ITER=1),
+                         CONVERGENCE=_F(RESI_GLOB_RELA=1.0e-2,
+                                        ITER_GLOB_MAXI=60),
+                         SOLVEUR=_F(METHODE='MUMPS', NPREC=10, PCENT_PIVOT=50),
+                         ARCHIVAGE=_F(LIST_INST=larch))
+    resu = CALC_CHAMP(reuse=resu, RESULTAT=resu,
+                      CONTRAINTE='SIGM_NOEU', DEFORMATION='EPSI_NOEU',
+                      VARI_INTERNE='VARI_NOEU')
+    IMPR_RESU(FORMAT='MED', UNITE=81,
+              RESU=_F(RESULTAT=resu,
+                      NOM_CHAM=('DEPL','VITE','ACCE','SIGM_NOEU','EPSI_NOEU','VARI_NOEU')))
+    print("[S4 DYNA_NON_LINE F={0:.2f}] CONVERGIDO".format(F_TEST))
+except Exception as e:
+    print("[S4 DYNA_NON_LINE F={0:.2f}] FAIL: {1}".format(F_TEST, type(e).__name__))
+
+FIN()

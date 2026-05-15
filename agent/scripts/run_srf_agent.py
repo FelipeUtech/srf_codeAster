@@ -77,6 +77,8 @@ def main():
                     help="Coma-separada (1.0,1.1,1.2,...). Default: 1.0..2.0")
     ap.add_argument("--lc-near", type=float, default=1.5)
     ap.add_argument("--lc-far", type=float, default=4.0)
+    ap.add_argument("--f-base", type=float, default=0.5,
+                    help="Factor base (corrida inicial con material reforzado)")
     ap.add_argument("--non-associated", action="store_true",
                     help="Usar ANGDIL=0 (Mohr-Coulomb no asociado)")
     ap.add_argument("--no-run", action="store_true",
@@ -145,6 +147,7 @@ def main():
     build_comm(xlsx_data["estratos"],
                case_name=args.case_name,
                f_list=f_list,
+               f_base=args.f_base,
                out_path=comm_path,
                use_associated=(not args.non_associated))
 

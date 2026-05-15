@@ -4,6 +4,22 @@ Pipeline reproducible para análisis de estabilidad de taludes 2D con el
 **Strength Reduction Factor** (método c-φ reduction) implementado en
 **Code Aster 13.4** sobre Docker.
 
+**Casos validados:**
+- ✅ **Slide2/RS2 Ch.1 benchmark** (homogéneo): FS=0.995 vs 0.986 (<1% diff)
+- ✅ **Maceo-Susana CEMEX** (4 estratos Dearman): FS=1.46, banda de cizalla rotacional clara
+- ✅ Análisis post-FS con 5 estrategias (RECH_LINEAIRE, PILOTAGE, PETIT_REAC,
+  **DYNA_NON_LINE**, baseline) — el dinámico captura 4× más colapso
+
+**Features agregados:**
+- 6 paletas profesionales (GEO, PLAXIS, SLIDE2, SISMICO, EDITORIAL, MINERO)
+- 4 figuras estándar: Δu, Δγ_max, malla deformada, curva F vs Δu
+- **REGLA OBLIGATORIA**: todos los plots muestran Δ relativo a F=1.0 (gravedad restada)
+- Overlay de estratos visible en todos los plots
+- Línea de terreno original siempre presente en deformada
+- Escala gráfica horizontal en metros
+- `removeDuplicateNodes` automático (elimina singularidades por nodos duplicados en interfaces)
+
+
 ## Caso validado: Slide2 / RS2 Benchmark Ch.1
 
 Talud homogéneo no drenado total-stress (sin PWP).
