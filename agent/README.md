@@ -112,6 +112,35 @@ Sección 161 × 62 m con 4 estratos Dearman (VI/V/IV/I).
 | `run_srf_agent.py` | Driver end-to-end |
 | `plot_mesh.py` | Visualización de malla |
 
+## Estrategias post-FS
+
+Cuando se quiere ir **más allá de FS** (capturar la fluencia plástica desarrollada
+con un "valle" real en la curva de convergencia), el agente incluye 6 estrategias:
+
+| ID | Estrategia | Modelo | Convergencia post-pico |
+|---|---|---|---|
+| S1 | `RECH_LINEAIRE` con CORDE | MC nativo | apenas inicia falla |
+| S2 | `PILOTAGE` por DOF crítico | MC nativo | un punto controla |
+| S3 | `PETIT_REAC` con sub-incremento | MC nativo | similar a S1 |
+| S4 | `DYNA_NON_LINE` con Rayleigh damping | MC nativo | mejor pero limitada |
+| S5 | Baseline estático estándar | MC nativo | falla cerca de FS |
+| **S6** | **`DRUCK_PRAGER` ECROUISSAGE='PARABOLIQUE'** | **DP softening** | **fluencia sostenida ✓** |
+
+**S6 DP_PARABOLIC** (la más efectiva): convierte MC → DP por plane-strain match
+(Vermeer), y añade reblandecimiento parabólico (SY_ULTM = 0.70·SY al alcanzar
+P_ULTM = 5% deformación plástica equivalente). Aster soporta esto nativamente
+sin recompilar. Ver `PIPELINE_COLAPSO.md` y `examples/susana_strategies/`
+para implementación y validación.
+
+```python
+# Conversión MC → DP (plane-strain match)
+α_DP  = 3·tan(φ_red) / √(9 + 12·tan²(φ_red))
+SY_DP = 3·c_red       / √(9 + 12·tan²(φ_red))
+```
+
+Resultado en Susana CEMEX con F=2.0: u_max=159.8mm, γ_max=4.05%, P_plas=2.41%
+(corrida 25 s, convergencia limpia).
+
 ## Dependencias
 
 ```bash

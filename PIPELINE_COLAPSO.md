@@ -196,3 +196,35 @@ líneas en el `.comm`, sin recompilar nada.
 
 Si autorizás, implementamos la Fase 2 como nueva estrategia
 **S6 DP_PARABOLIC** del agente y la incorporamos al orquestador.
+
+---
+
+## ✅ S6 DP_PARABOLIC implementado y validado
+
+**Resultado de la corrida F=2.0** (25 s en Docker, convergencia limpia):
+
+| t (rampa gravedad) | u_max [mm] | γ_max [%] | P_plas [%] |
+|--:|--:|--:|--:|
+| 0.00 | 0.0   | 0.000 | 0.000 |
+| 0.30 | 45.7  | 0.288 | 0.012 |  ← inicio plasticidad
+| 0.50 | 77.8  | 0.506 | 0.166 |
+| 0.70 | 110.5 | 1.354 | 0.753 |
+| 0.90 | 143.4 | 2.995 | 1.763 |
+| 1.00 | **159.8** | **4.051** | **2.409** |
+
+**Lo que muestra el resultado:**
+1. La plasticidad despega en t=0.3 (P_plas pasa de 0 a 0.012%).
+2. γ_max crece 8× entre t=0.5 y t=1.0 — fluencia plástica sostenida.
+3. P_plas alcanza 2.41% al final (≈ 50% del P_ULTM=5% definido).
+4. La banda de cizalla en S6 está totalmente desarrollada (3.84% gravedad
+   restada) vs S4 MC dinámico (5.11% pero más localizada).
+
+**Figuras generadas:**
+- `fig_s6_evolucion_temporal.png` — u(t), γ(t), P_plas(t)
+- `fig_s6_dp_parabolic_4p.png` — dashboard 2×2 estilo PLAXIS al instante final
+- `fig_s6_vs_s4_comparacion.png` — S6 DP-parabolic vs S4 MC dinámico
+
+**Conclusión técnica:** DRUCK_PRAGER con ECROUISSAGE='PARABOLIQUE' SÍ permite
+fluencia plástica sostenida, lo que MC nativo de Aster 13.4 no puede dar. El
+"valle" en la curva de convergencia se refleja como aceleración no-lineal de
+γ_max y crecimiento parabólico de P_plas en la evolución temporal.
