@@ -1,0 +1,181 @@
+#
+# SRF Code Aster - Talud multi-estrato (generado automaticamente)
+# Caso: susana
+# Estratos: 4  (VI, V, IV, I)
+#
+
+DEBUT(LANG='EN', PAR_LOT='NON')
+
+import math
+
+# ============================================================
+# PARAMETROS GLOBALES
+# ============================================================
+GACC = 9.81
+
+F_LIST = [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2.0, 2.5]
+
+# ============================================================
+# MALLA
+# ============================================================
+PRE_IDEAS(UNITE_IDEAS=19, UNITE_MAILLAGE=20)
+mesh = LIRE_MAILLAGE(FORMAT='ASTER', UNITE=20)
+
+mesh = MODI_MAILLAGE(reuse=mesh, MAILLAGE=mesh,
+                     ORIE_PEAU_2D=_F(GROUP_MA=('BASE','IZQ','DER','TERRENO')))
+
+mesh = DEFI_GROUP(reuse=mesh, MAILLAGE=mesh,
+                  CREA_GROUP_NO=(_F(GROUP_MA='TERRENO', NOM='N_TERR2'),
+                                 _F(GROUP_MA='TERRENO', NOM='N_TERR')))
+
+# Modelo plane-strain
+model = AFFE_MODELE(MAILLAGE=mesh,
+                    AFFE=_F(GROUP_MA=('SUELO_VI', 'SUELO_V', 'SUELO_IV', 'SUELO_I'),
+                            PHENOMENE='MECANIQUE',
+                            MODELISATION='D_PLAN'))
+
+# Condiciones de contorno (BC tipo roller)
+clim = AFFE_CHAR_MECA(MODELE=model,
+                      DDL_IMPO=(_F(GROUP_MA='BASE', DX=0.0, DY=0.0),
+                                _F(GROUP_MA='IZQ',  DX=0.0),
+                                _F(GROUP_MA='DER',  DX=0.0)))
+
+gravity = AFFE_CHAR_MECA(MODELE=model,
+                         PESANTEUR=_F(GRAVITE=GACC,
+                                      DIRECTION=(0.0, -1.0, 0.0)))
+
+ramp = DEFI_FONCTION(NOM_PARA='INST',
+                     VALE=(0.0, 0.0, 1.0, 1.0),
+                     PROL_DROITE='CONSTANT')
+
+listR = DEFI_LIST_REEL(DEBUT=0.0,
+                       INTERVALLE=_F(JUSQU_A=1.0, NOMBRE=20))
+listI = DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST=listR),
+                       ECHEC=_F(EVENEMENT='ERREUR',
+                                ACTION='DECOUPE',
+                                SUBD_METHODE='MANUEL',
+                                SUBD_PAS=4,
+                                SUBD_NIVEAU=5))
+
+# ============================================================
+# BUCLE SRF
+# ============================================================
+log_path = '/work/srf_results.txt'
+fout = open(log_path, 'w')
+fout.write("# F   converged   u_max[m]\n")
+fout.close()
+
+last_F_ok = 0.0
+diverged_F = None
+
+# Propiedades por estrato (constantes durante todo el bucle):
+PROP_VI = dict(c=25000.0, phi=25.0, psi=0.0, E=20000000.0, nu=0.3, rho=1834.8623853211009, is_elastic=False)
+PROP_V = dict(c=30000.0, phi=32.0, psi=0.0, E=50000000.0, nu=0.3, rho=1936.7991845056065, is_elastic=False)
+PROP_IV = dict(c=80000.0, phi=36.0, psi=5.0, E=400000000.0, nu=0.28, rho=2140.6727828746175, is_elastic=False)
+PROP_I = dict(c=0.0, phi=0.0, psi=0.0, E=5000000000.0, nu=0.25, rho=2650.3567787971456, is_elastic=True)
+
+for F in F_LIST:
+    # Reducir solo materiales no-elasticos
+    cF_VI   = PROP_VI['c'] / F
+    phiF_VI = math.degrees(math.atan(math.tan(math.radians(PROP_VI['phi'])) / F))
+    psiF_VI = math.degrees(math.atan(math.tan(math.radians(PROP_VI['psi'])) / F))
+    M_VI = DEFI_MATERIAU(
+        ELAS=_F(E=PROP_VI['E'], NU=PROP_VI['nu'], RHO=PROP_VI['rho'], ALPHA=0.0),
+        MOHR_COULOMB=_F(PHI=phiF_VI, ANGDIL=psiF_VI, COHESION=cF_VI))
+    cF_V   = PROP_V['c'] / F
+    phiF_V = math.degrees(math.atan(math.tan(math.radians(PROP_V['phi'])) / F))
+    psiF_V = math.degrees(math.atan(math.tan(math.radians(PROP_V['psi'])) / F))
+    M_V = DEFI_MATERIAU(
+        ELAS=_F(E=PROP_V['E'], NU=PROP_V['nu'], RHO=PROP_V['rho'], ALPHA=0.0),
+        MOHR_COULOMB=_F(PHI=phiF_V, ANGDIL=psiF_V, COHESION=cF_V))
+    cF_IV   = PROP_IV['c'] / F
+    phiF_IV = math.degrees(math.atan(math.tan(math.radians(PROP_IV['phi'])) / F))
+    psiF_IV = math.degrees(math.atan(math.tan(math.radians(PROP_IV['psi'])) / F))
+    M_IV = DEFI_MATERIAU(
+        ELAS=_F(E=PROP_IV['E'], NU=PROP_IV['nu'], RHO=PROP_IV['rho'], ALPHA=0.0),
+        MOHR_COULOMB=_F(PHI=phiF_IV, ANGDIL=psiF_IV, COHESION=cF_IV))
+    M_I = DEFI_MATERIAU(
+        ELAS=_F(E=PROP_I['E'], NU=PROP_I['nu'], RHO=PROP_I['rho'], ALPHA=0.0))
+
+    chmF = AFFE_MATERIAU(MAILLAGE=mesh,
+                         AFFE=(_F(GROUP_MA='SUELO_VI', MATER=M_VI),
+                              _F(GROUP_MA='SUELO_V', MATER=M_V),
+                              _F(GROUP_MA='SUELO_IV', MATER=M_IV),
+                              _F(GROUP_MA='SUELO_I', MATER=M_I)))
+
+    converged = True
+    try:
+        resuF = STAT_NON_LINE(MODELE=model,
+                              CHAM_MATER=chmF,
+                              EXCIT=(_F(CHARGE=clim),
+                                     _F(CHARGE=gravity, FONC_MULT=ramp)),
+                              COMPORTEMENT=(_F(RELATION='MOHR_COULOMB', GROUP_MA='SUELO_VI', DEFORMATION='PETIT', RESI_INTE_RELA=1.0e-6, ITER_INTE_MAXI=100),
+                                            _F(RELATION='MOHR_COULOMB', GROUP_MA='SUELO_V', DEFORMATION='PETIT', RESI_INTE_RELA=1.0e-6, ITER_INTE_MAXI=100),
+                                            _F(RELATION='MOHR_COULOMB', GROUP_MA='SUELO_IV', DEFORMATION='PETIT', RESI_INTE_RELA=1.0e-6, ITER_INTE_MAXI=100),
+                                            _F(RELATION='ELAS', GROUP_MA='SUELO_I', DEFORMATION='PETIT')),
+                              INCREMENT=_F(LIST_INST=listI),
+                              NEWTON=_F(MATRICE='TANGENTE', REAC_ITER=1),
+                              CONVERGENCE=_F(RESI_GLOB_RELA=1.0e-4,
+                                             ITER_GLOB_MAXI=60),
+                              SOLVEUR=_F(METHODE='MUMPS', NPREC=10, PCENT_PIVOT=50))
+    except Exception as e:
+        converged = False
+        print("[SRF] F={0:.3f}  DIVERGE  ({1})".format(F, type(e).__name__))
+        diverged_F = F
+
+    u_max = -1.0
+    if converged:
+        try:
+            uname = 'U%03d' % int(round(F*100))
+            uTab = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION',
+                                           INTITULE=uname,
+                                           RESULTAT=resuF,
+                                           NOM_CHAM='DEPL',
+                                           GROUP_NO='N_TERR',
+                                           NOM_CMP=('DX','DY'),
+                                           INST=1.0))
+            tab = uTab.EXTR_TABLE()
+            dx_vals = tab.values()['DX']
+            dy_vals = tab.values()['DY']
+            u_max = 0.0
+            for ix in range(len(dx_vals)):
+                u_mag = math.sqrt(dx_vals[ix]**2 + dy_vals[ix]**2)
+                if u_mag > u_max:
+                    u_max = u_mag
+            DETRUIRE(CONCEPT=_F(NOM=uTab), INFO=1)
+        except Exception as ex2:
+            print("[SRF] Warn u_max: {0}".format(ex2))
+
+        last_F_ok = F
+        print("[SRF] F={0:.3f}  CONV  u_max = {1:.3f} mm".format(F, u_max*1000))
+
+        try:
+            DETRUIRE(CONCEPT=_F(NOM=resuF), INFO=1)
+        except Exception:
+            pass
+
+    fout = open(log_path, 'a')
+    fout.write("{0:.3f}  {1}  {2:.6e}\n".format(F, 1 if converged else 0, u_max))
+    fout.close()
+
+    # Liberar materiales y chmat para siguiente iteracion
+    try:
+        DETRUIRE(CONCEPT=(_F(NOM=M_VI), _F(NOM=M_V), _F(NOM=M_IV), _F(NOM=M_I)), INFO=1)
+    except Exception:
+        pass
+    try:
+        DETRUIRE(CONCEPT=_F(NOM=chmF), INFO=1)
+    except Exception:
+        pass
+
+    if not converged:
+        break
+
+print("")
+print("=" * 60)
+print("[SRF] FACTOR DE SEGURIDAD (FS) = {0:.3f}".format(last_F_ok))
+if diverged_F is not None:
+    print("      Primera divergencia en F = {0:.3f}".format(diverged_F))
+print("=" * 60)
+
+FIN()

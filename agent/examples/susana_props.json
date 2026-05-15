@@ -1,0 +1,76 @@
+{
+  "estratos": [
+    {
+      "horizonte": "VI",
+      "nombre": "Suelo residual (Dearman VI)",
+      "descripcion": "Suelo residual completamente meteorizado",
+      "gamma_kn_m3": 18.0,
+      "c_kpa": 25.0,
+      "phi_deg": 25.0,
+      "psi_deg": 0.0,
+      "E_mpa": 20.0,
+      "nu": 0.3,
+      "is_elastic": false
+    },
+    {
+      "horizonte": "V",
+      "nombre": "Roca completamente meteorizada (Dearman V)",
+      "descripcion": "Roca muy meteorizada, comportamiento de suelo denso",
+      "gamma_kn_m3": 19.0,
+      "c_kpa": 30.0,
+      "phi_deg": 32.0,
+      "psi_deg": 0.0,
+      "E_mpa": 50.0,
+      "nu": 0.3,
+      "is_elastic": false
+    },
+    {
+      "horizonte": "IV",
+      "nombre": "Roca altamente meteorizada (Dearman IV)",
+      "descripcion": "Roca con meteorización media-alta",
+      "gamma_kn_m3": 21.0,
+      "c_kpa": 80.0,
+      "phi_deg": 36.0,
+      "psi_deg": 5.0,
+      "E_mpa": 400.0,
+      "nu": 0.28,
+      "is_elastic": false
+    },
+    {
+      "horizonte": "I",
+      "nombre": "Bedrock — roca sana (Dearman I-II)",
+      "descripcion": "Roca fresca / ligeramente meteorizada",
+      "gamma_kn_m3": 26.0,
+      "c_kpa": 0.0,
+      "phi_deg": 0.0,
+      "psi_deg": 0.0,
+      "E_mpa": 5000.0,
+      "nu": 0.25,
+      "is_elastic": true
+    }
+  ],
+  "geometria": {
+    "parámetro": "Valor",
+    "abscisa x mínimo": -30.0,
+    "abscisa x máximo": 190.978,
+    "cota z fondo (basal)": 911.8271,
+    "cota z máximo (terreno)": 974.31,
+    "longitud sección a-a'": 160.978,
+    "aflora contacto vi/v en s =": 89.34,
+    "aflora contacto v/iv en s =": 99.0,
+    "aflora contacto iv/i en s =": 113.49
+  },
+  "notas": [
+    "SECCIÓN A-A' — CEMEX LA SUSANA",
+    "K4+500 vía Maceo-Susana",
+    "Clasificación geotécnica: Sistema Dearman (1976)",
+    "VI: Suelo residual completamente meteorizado",
+    "V:  Roca completamente meteorizada (suelo denso)",
+    "IV: Roca altamente meteorizada",
+    "I:  Bedrock — roca sana",
+    "Coordenadas: locales 2D (sección A-A')",
+    "s (X) = abscisa a lo largo de la sección (m)",
+    "z (Y) = cota (m s.n.m.)"
+  ],
+  "file": "seccion_A_propiedades.xlsx"
+}
