@@ -33,3 +33,4 @@ __pycache__/
 # - *.png (figuras de validación)
 # - *.py (scripts)
 # - talud.med, talud.unv, talud.vtk (malla benchmark)
+.aider*
