@@ -57,7 +57,7 @@ def create_surface(lines):
     surf = gmsh.model.geo.addPlaneSurface([loop])
     return surf
 
-def add_physical_groups(surface):
+def add_physical_groups(surface, lines):
     """Add physical groups for the talud geometry."""
     gmsh.model.addPhysicalGroup(2, [surface], tag=1, name="SUELO")
     gmsh.model.addPhysicalGroup(1, [lines[0]],   tag=11, name="BASE")
@@ -67,7 +67,7 @@ def add_physical_groups(surface):
     gmsh.model.addPhysicalGroup(1, [lines[2]],  tag=15, name="TALUD")
     gmsh.model.addPhysicalGroup(1, [lines[3]],  tag=14, name="PIE_HZ")
 
-def set_mesh_fields(surface):
+def set_mesh_fields(surface, lines):
     """Set mesh fields for the talud geometry."""
     gmsh.model.mesh.field.add("Distance", 1)
     gmsh.model.mesh.field.setNumbers(1, "CurvesList", [lines[2], lines[3]])
@@ -105,8 +105,8 @@ def main():
         lines = create_lines(points)
         surface = create_surface(lines)
 
-        add_physical_groups(surface)
-        set_mesh_fields(surface)
+        add_physical_groups(surface, lines)
+        set_mesh_fields(surface, lines)
         generate_mesh(surface)
         export_mesh()
 
